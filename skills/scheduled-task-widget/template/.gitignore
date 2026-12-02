@@ -1,0 +1,9 @@
+# secrets and local state: never commit
+keys.env
+.dev.vars
+outbox/
+deploy.log
+worker/wrangler.toml
+worker/.wrangler/
+node_modules/
+.DS_Store

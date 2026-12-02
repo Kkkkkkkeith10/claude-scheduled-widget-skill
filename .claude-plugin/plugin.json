@@ -1,0 +1,10 @@
+{
+  "name": "scheduled-task-widget",
+  "version": "0.1.0",
+  "description": "Put your Claude scheduled tasks on your iPhone home screen: a Scriptable widget and a full-screen board, fed by a private Cloudflare Worker.",
+  "author": { "name": "Kkkkkkkeith10", "url": "https://github.com/Kkkkkkkeith10" },
+  "homepage": "https://github.com/Kkkkkkkeith10/claude-scheduled-widget-skill",
+  "repository": "https://github.com/Kkkkkkkeith10/claude-scheduled-widget-skill",
+  "license": "MIT",
+  "keywords": ["scheduled-tasks", "widget", "iphone", "scriptable", "cloudflare-workers"]
+}

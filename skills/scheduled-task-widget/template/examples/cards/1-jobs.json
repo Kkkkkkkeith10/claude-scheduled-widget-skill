@@ -1,0 +1,21 @@
+{
+  "taskId": "example-job-scan",
+  "task": "Jobs",
+  "order": 1,
+  "date": "__TODAY__",
+  "ranAt": "__NOW__",
+  "duration": "6 min",
+  "status": "ok",
+  "headline": "Scanned 1,240 new freelance jobs and drafted 6 bids.",
+  "stats": [
+    {"label": "Bids to send", "value": "6", "sub": "3 new · 3 carried over"},
+    {"label": "Top bid", "value": "$120", "sub": "Sensor board review"}
+  ],
+  "items": [
+    {"title": "Send sensor board review bid · $120", "source": "Freelance site · 8 bids", "why": "Best fit today, clear scope", "status": "action", "link": "https://example.com/jobs/1"},
+    {"title": "Review the other 5 drafts", "source": "Daily list", "why": "None sent yet", "status": "action"},
+    {"title": "Motor driver redesign · $300", "source": "Freelance site", "why": "Mains voltage: ask about safety first", "status": "warning", "link": "https://example.com/jobs/2"},
+    {"title": "Scanned 1,240 new jobs", "source": "Scan", "why": "18 good fits, 42 maybe", "status": "done"},
+    {"title": "Skipped 4 closed jobs", "source": "Scan", "why": "No longer taking bids", "status": "done"}
+  ]
+}

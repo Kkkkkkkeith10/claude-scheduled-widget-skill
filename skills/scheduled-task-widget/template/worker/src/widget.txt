@@ -1,0 +1,417 @@
+// Daily brief: a Scriptable widget showing what your scheduled tasks did this morning,
+// what is left for you, and your Claude usage. Tap it to open the full board.
+// Installed from your board; the two lines below were filled in for you.
+const BOARD_URL = "__BOARD_URL__";
+const READ_KEY = "__READ_KEY__";
+
+// Widget pages: in the widget's settings, set Parameter to a task's card name (for example
+// jobs) or to usage to show just that page. Leave it empty for the overview. Stack several
+// widgets to swipe between them. MIT licence. https://github.com/Kkkkkkkeith10/claude-daily-brief
+let PAGE = String((typeof args !== "undefined" && args.widgetParameter) || "").trim().toLowerCase();
+
+const fm = FileManager.local();
+const CACHE = fm.joinPath(fm.cacheDirectory(), "daily-brief.json");
+const dyn = (l, d, a) => Color.dynamic(new Color(l), a == null ? new Color(d) : new Color(d, a));
+const C = {
+  card: dyn("#f7f6f0", "#1a1c18"),
+  ink: dyn("#1f2421", "#f1efe8"),
+  muted: dyn("#6b6f69", "#9b9e96"),
+  line: dyn("#e1dfd6", "#2c2f29"),
+  good: dyn("#2f6b4f", "#7fd1a0"),
+  act: dyn("#b4612a", "#f0a466"),
+  warn: dyn("#a6542c", "#f0a466"),
+  track: dyn("#e3e1d8", "#2c2f29"),
+  mid: dyn("#c27c1e", "#f0b45a"),
+  hot: dyn("#b83a2e", "#ff7b6b"),
+};
+const ORDER = { action: 0, warning: 1, waiting: 2, done: 3 };
+const SYMBOL = { action: "arrow.up.right", warning: "exclamationmark.circle", waiting: "clock", done: "checkmark" };
+
+const S = (v) => (typeof v === "string" ? v : v == null ? "" : String(v));
+const A = (v) => (Array.isArray(v) ? v : []);
+const kind = (it) => (ORDER[it && it.status] != null ? it.status : "done");
+const lvl = (p) => (p >= 90 ? C.hot : p >= 70 ? C.mid : C.good);
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const fmtDay = (s) => {
+  const d = new Date(s + "T12:00:00");
+  return isNaN(d) ? s : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
+};
+const shortTask = (t) => S(t).replace(/\s*\(.*\)$/, "") || "Task";
+
+async function load() {
+  try {
+    const r = new Request(BOARD_URL + "/api/board");
+    r.headers = { Authorization: "Bearer " + READ_KEY };
+    r.timeoutInterval = 15;
+    const d = await r.loadJSON();
+    if (r.response.statusCode !== 200) throw new Error("HTTP " + r.response.statusCode);
+    fm.writeString(CACHE, JSON.stringify(d));
+    return { d, offline: false };
+  } catch (e) {
+    if (fm.fileExists(CACHE)) {
+      try { return { d: JSON.parse(fm.readString(CACHE)), offline: true }; } catch (_) {}
+    }
+    return { err: S(e && e.message) || "No connection" };
+  }
+}
+
+function pick(d) {
+  const runs = A(d.runs).filter((r) => r && r.date);
+  const day = runs.map((r) => S(r.date)).sort().pop() || null;
+  const today = runs.filter((r) => r.date === day).sort((a, b) => S(a.ranAt).localeCompare(S(b.ranAt)));
+  const items = [];
+  for (const r of today) for (const it of A(r.items)) items.push({ ...it, task: shortTask(r.task) });
+  items.sort((a, b) => ORDER[kind(a)] - ORDER[kind(b)]);
+  const actions = items.filter((i) => kind(i) === "action");
+  const usage = d.usage || (today.find((r) => r.usage) || {}).usage || null;
+  return { day, runs: today, items, actions, usage, stale: day && day !== ymd(new Date()) };
+}
+
+// ---------- drawing helpers ----------
+function font(size, weight) {
+  const f = { bold: Font.boldSystemFont, semibold: Font.semiboldSystemFont, medium: Font.mediumSystemFont }[weight];
+  return (f || Font.systemFont)(size);
+}
+function txt(stack, s, size, color, weight, lines) {
+  const t = stack.addText(S(s));
+  t.font = font(size, weight);
+  t.textColor = color;
+  t.lineLimit = lines || 1;
+  return t;
+}
+function icon(stack, k, size) {
+  const sym = SFSymbol.named(SYMBOL[k] || SYMBOL.done);
+  sym.applyFont(Font.semiboldSystemFont(size));
+  const i = stack.addImage(sym.image);
+  i.imageSize = new Size(size, size);
+  i.tintColor = k === "action" ? C.act : k === "warning" ? C.warn : k === "done" ? C.good : C.muted;
+  return i;
+}
+function bar(stack, pct, width) {
+  const outer = stack.addStack();
+  outer.size = new Size(width, 5);
+  outer.cornerRadius = 2.5;
+  outer.backgroundColor = C.track;
+  outer.layoutHorizontally();
+  const p = Math.max(0, Math.min(100, Number(pct) || 0));
+  if (p > 0) {
+    const inner = outer.addStack();
+    inner.size = new Size(Math.max(3, (width * p) / 100), 5);
+    inner.cornerRadius = 2.5;
+    inner.backgroundColor = lvl(p);
+  }
+  outer.addSpacer();
+}
+function header(w, b, title) {
+  const h = w.addStack();
+  h.layoutHorizontally();
+  h.centerAlignContent();
+  txt(h, title, 15, C.ink, "bold");
+  h.addSpacer();
+  const when = b.day ? (b.stale ? "Last run " : "") + fmtDay(b.day) : "";
+  const t = txt(h, when.toUpperCase(), 10, b.stale ? C.warn : C.muted, "semibold");
+  t.minimumScaleFactor = 0.7;
+}
+function itemRow(w, it, size) {
+  const r = w.addStack();
+  r.layoutHorizontally();
+  r.centerAlignContent();
+  icon(r, kind(it), size - 2);
+  r.addSpacer(7);
+  const col = r.addStack();
+  col.layoutVertically();
+  txt(col, it.title, size, C.ink, "medium");
+  const sub = [S(it.source), S(it.why)].filter(Boolean).join(" · ");
+  if (sub) txt(col, sub, size - 3, C.muted);
+  r.addSpacer();
+}
+function usageLine(w, u, width) {
+  const s = w.addStack();
+  s.layoutHorizontally();
+  s.centerAlignContent();
+  const part = (label, p) => {
+    if (p == null) return;
+    txt(s, label, 11, C.muted, "medium");
+    s.addSpacer(5);
+    bar(s, p, width);
+    s.addSpacer(5);
+    txt(s, p + "%", 11, lvl(p), "semibold");
+    s.addSpacer(12);
+  };
+  part("Week", u.weeklyPct);
+  part("5h", u.fiveHourPct);
+  s.addSpacer();
+}
+
+// ---------- sizes ----------
+function small(w, b) {
+  const top = w.addStack();
+  top.layoutHorizontally();
+  txt(top, "DAILY BRIEF", 10, C.muted, "semibold");
+  top.addSpacer();
+  if (b.stale) txt(top, fmtDay(b.day).toUpperCase(), 10, C.warn, "semibold");
+  w.addSpacer(2);
+  const n = txt(w, String(b.actions.length), 46, b.actions.length ? C.act : C.good, "medium");
+  n.minimumScaleFactor = 0.5;
+  txt(w, b.actions.length === 1 ? "thing for you" : "things for you", 13, C.muted);
+  w.addSpacer();
+  const first = b.actions[0] || b.items[0];
+  if (first) txt(w, first.title, 13, C.ink, "medium", 2);
+  w.addSpacer(8);
+  if (b.usage && b.usage.weeklyPct != null) {
+    const s = w.addStack();
+    s.centerAlignContent();
+    txt(s, "Week", 11, C.muted, "medium");
+    s.addSpacer(5);
+    bar(s, b.usage.weeklyPct, 62);
+    s.addSpacer(5);
+    txt(s, b.usage.weeklyPct + "%", 11, lvl(b.usage.weeklyPct), "semibold");
+  }
+}
+
+function statsRow(w, b) {
+  const s = w.addStack();
+  s.layoutHorizontally();
+  for (const r of b.runs.slice(0, 2)) {
+    const st = A(r.stats)[0] || {};
+    const col = s.addStack();
+    col.layoutVertically();
+    txt(col, shortTask(r.task) + (r.status === "failed" ? " · failed" : ""), 12, r.status === "failed" ? C.hot : C.muted, "medium");
+    const v = txt(col, S(st.value) || "–", 30, C.good, "medium");
+    v.minimumScaleFactor = 0.5;
+    txt(col, S(st.label), 11, C.muted);
+    s.addSpacer();
+  }
+  if (b.usage && b.usage.weeklyPct != null) {
+    const col = s.addStack();
+    col.layoutVertically();
+    txt(col, "Claude", 12, C.muted, "medium");
+    txt(col, b.usage.weeklyPct + "%", 30, lvl(b.usage.weeklyPct), "medium");
+    txt(col, "of weekly", 11, C.muted);
+  }
+}
+
+function medium(w, b) {
+  header(w, b, "Daily brief");
+  w.addSpacer(6);
+  statsRow(w, b);
+  w.addSpacer();
+  const list = (b.actions.length ? b.actions : b.items).slice(0, 2);
+  for (let i = 0; i < list.length; i++) {
+    if (i) w.addSpacer(5);
+    itemRow(w, list[i], 13);
+  }
+  if (!list.length) txt(w, "Nothing for you today.", 13, C.muted);
+}
+
+function large(w, b) {
+  header(w, b, "Daily brief");
+  for (const r of b.runs.slice(0, 2)) {
+    w.addSpacer(10);
+    const h = w.addStack();
+    h.layoutHorizontally();
+    h.bottomAlignContent();
+    txt(h, shortTask(r.task), 13, r.status === "failed" ? C.hot : C.muted, "semibold");
+    h.addSpacer(8);
+    const st = A(r.stats).map((x) => `${S(x.value)} ${S(x.label).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}`).join(" · ");
+    txt(h, r.status === "failed" ? "Run failed" : st, 12, C.muted).minimumScaleFactor = 0.7;
+    h.addSpacer();
+    const items = A(r.items).slice().sort((a, b2) => ORDER[kind(a)] - ORDER[kind(b2)]).slice(0, 3);
+    for (const it of items) {
+      w.addSpacer(6);
+      itemRow(w, it, 13);
+    }
+    const more = A(r.items).length - items.length;
+    if (more > 0) {
+      w.addSpacer(3);
+      txt(w, `+${more} more`, 11, C.muted);
+    }
+  }
+  if (!b.runs.length) {
+    w.addSpacer(10);
+    txt(w, "No runs yet.", 13, C.muted);
+  }
+  w.addSpacer();
+  if (b.usage) usageLine(w, b.usage, 70);
+}
+
+// ---------- single pages (Parameter = a card name, or usage) ----------
+const slugOf = (r) => shortTask(r.task).toLowerCase();
+function latestRun(d, page) {
+  const runs = A(d.runs).filter((r) => r && r.date);
+  let hits = runs.filter((r) => slugOf(r).startsWith(page));
+  if (!hits.length) hits = runs.filter((r) => S(r.taskId) === page);
+  return hits.sort((a, b) => (S(b.date) + S(b.ranAt)).localeCompare(S(a.date) + S(a.ranAt)))[0];
+}
+
+function taskPage(w, r, fam) {
+  const stale = r.date !== ymd(new Date());
+  const items = A(r.items).slice().sort((a, b) => ORDER[kind(a)] - ORDER[kind(b)]);
+  const actions = items.filter((i) => kind(i) === "action");
+  const failed = r.status === "failed";
+  const h = w.addStack();
+  h.layoutHorizontally();
+  h.centerAlignContent();
+  txt(h, shortTask(r.task), fam === "small" ? 13 : 15, failed ? C.hot : C.ink, "bold");
+  h.addSpacer();
+  txt(h, ((stale ? "Last run " : "") + fmtDay(r.date)).toUpperCase(), 10, stale ? C.warn : C.muted, "semibold").minimumScaleFactor = 0.6;
+
+  if (fam === "small") {
+    w.addSpacer(2);
+    const st = A(r.stats)[0] || {};
+    const n = txt(w, S(st.value) || String(actions.length), 44, C.good, "medium");
+    n.minimumScaleFactor = 0.5;
+    txt(w, S(st.label) || "for you", 12, C.muted);
+    w.addSpacer();
+    const first = actions[0] || items[0];
+    if (first) txt(w, first.title, 13, C.ink, "medium", 2);
+    return;
+  }
+
+  w.addSpacer(fam === "medium" ? 4 : 8);
+  const s = w.addStack();
+  s.layoutHorizontally();
+  A(r.stats).slice(0, 2).forEach((st, i) => {
+    const col = s.addStack();
+    col.layoutVertically();
+    txt(col, S(st.label), 12, C.muted, "medium");
+    const v = txt(col, S(st.value) || "–", fam === "medium" ? 30 : 40, i === 0 ? C.good : C.ink, "medium");
+    v.minimumScaleFactor = 0.5;
+    if (fam !== "medium" && st.sub) txt(col, st.sub, 11, C.muted);
+    s.addSpacer();
+  });
+  if (fam === "medium") w.addSpacer();
+  else w.addSpacer(10);
+  if (failed) {
+    txt(w, "Run failed: " + S(r.headline), 13, C.hot, "medium", 2);
+    if (fam === "medium") return;
+  }
+  const max = fam === "medium" ? 2 : 5;
+  const shown = items.slice(0, max);
+  for (let i = 0; i < shown.length; i++) {
+    if (i) w.addSpacer(fam === "medium" ? 5 : 8);
+    itemRow(w, shown[i], 13);
+  }
+  if (!shown.length) txt(w, "Nothing to report.", 13, C.muted);
+  if (fam !== "medium") {
+    w.addSpacer();
+    const f = w.addStack();
+    f.layoutHorizontally();
+    const more = items.length - shown.length;
+    txt(f, more > 0 ? `+${more} more · tap to open` : "Tap to open", 11, C.muted);
+    f.addSpacer();
+    txt(f, `${actions.length} for you`, 11, C.act, "semibold");
+  }
+}
+
+function usagePage(w, u, fam) {
+  const h = w.addStack();
+  h.layoutHorizontally();
+  txt(h, fam === "small" ? "Claude" : "Claude usage", fam === "small" ? 13 : 15, C.ink, "bold");
+  h.addSpacer();
+  if (!u) {
+    w.addSpacer();
+    txt(w, "No usage reading yet.", 13, C.muted);
+    w.addSpacer();
+    return;
+  }
+  const rows = [
+    ["Weekly", u.weeklyPct, u.weeklyResets],
+    ["5-hour", u.fiveHourPct, u.fiveHourResets],
+    [S(u.modelLabel) || "One model", u.modelPct, null],
+  ].filter((x) => x[1] != null);
+  const width = fam === "small" ? 120 : 270;
+  const shown = fam === "medium" ? rows.slice(0, 2) : rows;
+  for (const [label, p, resets] of shown) {
+    w.addSpacer();
+    const r = w.addStack();
+    r.layoutHorizontally();
+    r.bottomAlignContent();
+    txt(r, label, 12, C.muted, "medium");
+    r.addSpacer();
+    txt(r, p + "%", fam === "large" ? 30 : 20, lvl(p), "medium");
+    w.addSpacer(3);
+    bar(w, p, width);
+    if (resets && fam === "large") txt(w, resets, 11, C.muted);
+  }
+  w.addSpacer();
+}
+
+function accessory(w, b, fam) {
+  const u = b.usage && b.usage.weeklyPct != null ? b.usage.weeklyPct + "%" : "–";
+  if (fam === "accessoryInline") {
+    txt(w, `${b.actions.length} for you · Claude ${u}`, 12, Color.white());
+  } else if (fam === "accessoryCircular") {
+    w.addSpacer();
+    const t = txt(w, String(b.actions.length), 22, Color.white(), "semibold");
+    t.centerAlignText();
+    const l = txt(w, "for you", 9, Color.white());
+    l.centerAlignText();
+    w.addSpacer();
+  } else {
+    txt(w, "Daily brief", 13, Color.white(), "semibold");
+    txt(w, `${b.actions.length} for you` + (b.actions[0] ? ` · ${b.actions[0].title}` : ""), 12, Color.white());
+    txt(w, `Claude week ${u}`, 12, Color.white());
+  }
+}
+
+async function build(fam) {
+  const w = new ListWidget();
+  const res = await load();
+  const isAcc = S(fam).startsWith("accessory");
+  if (!isAcc) {
+    w.backgroundColor = C.card;
+    w.setPadding(14, 16, 14, 16);
+  }
+  w.url = BOARD_URL + "/?k=" + encodeURIComponent(READ_KEY) + (PAGE ? "#" + encodeURIComponent(PAGE) : "");
+  w.refreshAfterDate = new Date(Date.now() + 30 * 60 * 1000);
+  if (res.err) {
+    txt(w, "Daily brief", 15, isAcc ? Color.white() : C.ink, "bold");
+    w.addSpacer(4);
+    txt(w, "Can't reach your board: " + res.err, 12, isAcc ? Color.white() : C.muted, null, 3);
+    return w;
+  }
+  const b = pick(res.d);
+  const run = PAGE && PAGE !== "usage" ? latestRun(res.d, PAGE) : null;
+  if (isAcc) accessory(w, b, fam);
+  else if (PAGE === "usage") usagePage(w, b.usage, fam);
+  else if (run) taskPage(w, run, fam);
+  else if (PAGE) {
+    txt(w, "No “" + PAGE + "” page yet", 15, C.ink, "bold");
+    w.addSpacer(4);
+    txt(w, "Set Parameter to a task's card name or usage, or leave it empty for the overview.", 12, C.muted, null, 4);
+  } else if (fam === "small") small(w, b);
+  else if (fam === "large" || fam === "extraLarge") large(w, b);
+  else medium(w, b);
+  if (res.offline && !isAcc) {
+    w.addSpacer(2);
+    txt(w, "Offline · showing last copy", 9, C.muted);
+  }
+  return w;
+}
+
+if (config.runsInWidget) {
+  Script.setWidget(await build(config.widgetFamily));
+} else {
+  // In the app: preview each widget page, or open the board.
+  const res = await load();
+  const names = res.d ? [...new Set(A(res.d.runs).map((r) => shortTask(r.task)))] : [];
+  const opts = [["Overview · medium", "", "medium"], ["Overview · large", "", "large"], ["Overview · small", "", "small"]];
+  for (const n of names) opts.push([n + " page · large", n.toLowerCase(), "large"]);
+  opts.push(["Usage page · medium", "usage", "medium"]);
+  const a = new Alert();
+  a.title = "Daily brief";
+  a.message = "Preview the widget, or open the full board.";
+  for (const o of opts) a.addAction(o[0]);
+  a.addAction("Open board");
+  a.addCancelAction("Close");
+  const i = await a.presentSheet();
+  if (i === opts.length) Safari.open(BOARD_URL + "/?k=" + encodeURIComponent(READ_KEY));
+  else if (i >= 0 && i < opts.length) {
+    PAGE = opts[i][1];
+    const fam = opts[i][2];
+    const w = await build(fam);
+    await (fam === "small" ? w.presentSmall() : fam === "large" ? w.presentLarge() : w.presentMedium());
+  }
+}
+Script.complete();

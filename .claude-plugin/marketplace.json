@@ -1,0 +1,16 @@
+{
+  "name": "scheduled-task-widget",
+  "owner": { "name": "Kkkkkkkeith10", "url": "https://github.com/Kkkkkkkeith10" },
+  "metadata": {
+    "description": "A skill that puts your Claude scheduled tasks on your iPhone home screen."
+  },
+  "plugins": [
+    {
+      "name": "scheduled-task-widget",
+      "source": "./",
+      "description": "Put your Claude scheduled tasks on your iPhone home screen: a Scriptable widget and a full-screen board, fed by a private Cloudflare Worker.",
+      "version": "0.1.0",
+      "category": "productivity"
+    }
+  ]
+}

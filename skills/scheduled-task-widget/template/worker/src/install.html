@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Add the widget</title>
+<style>
+:root{--ground:#ecebe4;--card:#f7f6f0;--ink:#1f2421;--muted:#6b6f69;--line:#e1dfd6;--act:#b4612a;--actbg:#f2e2d2;--good:#2f6b4f;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root{--ground:#0d0e0c;--card:#1a1c18;--ink:#f1efe8;--muted:#9b9e96;--line:#2c2f29;--act:#f0a466;--actbg:rgba(240,164,102,.16);--good:#7fd1a0;color-scheme:dark}}
+html,body{margin:0}
+body{background:var(--ground);color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.45;-webkit-font-smoothing:antialiased}
+.wrap{max-width:520px;margin:0 auto;padding:24px max(16px,env(safe-area-inset-left,0px)) 48px}
+h1{font-size:26px;margin:4px 0 4px}
+p.lead{color:var(--muted);margin:0 0 20px}
+ol{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:12px;counter-reset:s}
+li{background:var(--card);border-radius:20px;padding:18px 18px 18px 58px;position:relative;counter-increment:s}
+li::before{content:counter(s);position:absolute;left:18px;top:17px;width:28px;height:28px;border-radius:50%;background:var(--actbg);color:var(--act);font-weight:700;display:grid;place-items:center;font-size:15px}
+li b{display:block;font-size:17px;margin-bottom:2px}
+li span{color:var(--muted);font-size:15px}
+.btn{display:inline-block;margin-top:12px;padding:12px 18px;border-radius:14px;background:var(--act);color:#fff;font-weight:600;text-decoration:none;border:0;font:inherit;font-weight:600;cursor:pointer}
+.btn.alt{background:transparent;color:var(--act);border:1.5px solid var(--act);margin-left:6px}
+.ok{color:var(--good);font-size:14px;margin-left:8px}
+</style></head><body><div class="wrap">
+<h1>Daily brief widget</h1>
+<p class="lead">A few steps on this iPhone. After this the widget updates itself each morning when your scheduled tasks finish.</p>
+<ol>
+  <li><b>Install Scriptable</b><span>Free app that runs the widget. Skip if you have it.</span><br>
+    <a class="btn" href="https://apps.apple.com/app/scriptable/id1405459188">Open App Store</a></li>
+  <li><b>Add the script</b><span>Tap the button, then choose <i>Open in Scriptable</i>. If that doesn't appear, tap Copy, open Scriptable, tap +, paste, and name it “Daily brief”.</span><br>
+    <a class="btn" href="/Daily-brief.scriptable?k=__READ_KEY__">Add to Scriptable</a><button class="btn alt" id="copy">Copy</button><span class="ok" id="done" hidden>Copied</span></li>
+  <li><b>Put it on your Home Screen</b><span>Touch and hold the Home Screen, tap Edit → Add Widget, search Scriptable, pick the large size, and tap Add Widget. Then hold the new widget, tap Edit Widget, set Script to “Daily brief”. Leave Parameter empty for an overview of every task.</span></li>
+  <li><b>Optional: one page per task</b><span>Set Parameter to a task's card name (for example <b style="display:inline">jobs</b>) or <b style="display:inline">usage</b> to show just that page. Add one widget per page, then drag one on top of another to make a stack and swipe up and down to flip pages.</span></li>
+  <li><b>Full-screen board</b><span>Tapping a widget opens that page of the board. To have the board as a full-screen app, open it, tap Share, then Add to Home Screen. Swipe left and right between your tasks and Usage.</span><br>
+    <a class="btn alt" style="margin-left:0" href="/?k=__READ_KEY__">Open the board</a></li>
+</ol>
+</div>
+<script>
+const SCRIPT=__SCRIPT_JSON__;
+document.getElementById("copy").onclick=async()=>{
+  try{await navigator.clipboard.writeText(SCRIPT)}catch(e){const t=document.createElement("textarea");t.value=SCRIPT;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove()}
+  document.getElementById("done").hidden=false};
+</script>
+</body></html>

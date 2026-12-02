@@ -1,0 +1,22 @@
+{
+  "taskId": "example-inbox",
+  "task": "Inbox",
+  "order": 2,
+  "date": "__TODAY__",
+  "ranAt": "__NOW__",
+  "duration": "3 min",
+  "status": "ok",
+  "headline": "3 emails need a reply and 2 need action.",
+  "stats": [
+    {"label": "Need a reply", "value": "3", "sub": "1 due Friday"},
+    {"label": "To do", "value": "2", "sub": "Renew the domain"}
+  ],
+  "items": [
+    {"title": "Send a quote to Acme Robotics", "source": "Acme Robotics", "why": "Asked for a price by Friday", "status": "action"},
+    {"title": "Answer Sam about the test results", "source": "Sam", "why": "Waiting since Monday", "status": "action"},
+    {"title": "Domain renews in 5 days", "source": "Registrar", "why": "The card on file has expired", "status": "warning"},
+    {"title": "Quote for 50 boards", "source": "Board maker", "why": "Asked on Tuesday", "status": "waiting"},
+    {"title": "Ignored 12 newsletters", "source": "Inbox", "why": "Nothing to do", "status": "done"}
+  ],
+  "usage": {"fiveHourPct": 12, "fiveHourResets": "Resets in 3 hr 10 min", "weeklyPct": 34, "weeklyResets": "Resets in 4 days", "modelPct": 41, "modelLabel": "Weekly · Opus", "checkedAt": "__NOW__"}
+}
